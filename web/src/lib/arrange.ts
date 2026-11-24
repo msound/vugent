@@ -110,6 +110,8 @@ export interface Track {
 
 /** What the canvas draws. */
 export interface Scene {
+  /** How the layers are drawn. */
+  shape: Shape;
   /** Top-level boxes first, then the files in them, each after its box. */
   boxes: Box[];
   regions: Region[];
@@ -162,7 +164,7 @@ export function arrange(
   const unsorted = all[all.length - 1];
   const shape: Shape = layout?.shape ?? 'rings';
 
-  const scene: Scene = { boxes: [], regions: [] };
+  const scene: Scene = { shape, boxes: [], regions: [] };
   let right: number;
   let bottom: number;
   let top: number;

@@ -173,9 +173,10 @@ browser's local storage.
 * Feature slices, where features and layers form a grid. The shapes have one dimension, so the team picks one.
 * Moving a box to its new path when git detects a rename. Until then, renaming a package sends it to Unsorted, and
   the pull request that renames it should place it again.
-* An arrange mode that must be switched on before boxes can be dragged, to guard against accidental drags. Without
+* ~~An arrange mode that must be switched on before boxes can be dragged, to guard against accidental drags. Without
   one, an accidental drag shows up in `git status` and can be undone with `git checkout .vugent.yaml`. The drag and
-  drop story (#43) decides.
+  drop story (#43) decides.~~ Decided in #43: there is no arrange mode. Drops snap to slots, so only a real change
+  of layer or order writes the file, and `git status` shows it.
 
 ### Consequences
 

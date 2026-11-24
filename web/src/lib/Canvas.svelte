@@ -11,6 +11,7 @@
   import {
     Panel,
     SvelteFlow,
+    ViewportPortal,
     useSvelteFlow,
     type Node,
     type NodeTypes,
@@ -23,7 +24,14 @@
   import FolderView from './FolderView.svelte';
   import RegionView from './RegionView.svelte';
   import { fetchVersion, type FileNode, type Shape } from './api';
-  import type { Box, FileBox, Region, Scene } from './arrange';
+  import {
+    GAP,
+    type Box,
+    type FileBox,
+    type Region,
+    type Scene,
+  } from './arrange';
+  import { dropTarget, othersIn, type Target } from './drop';
   import { FILE_WIDTH } from './layout';
   import { applyTheme, loadTheme, rememberTheme, type Theme } from './theme';
 
@@ -36,6 +44,7 @@
     polling = false,
     onopenfile,
     onshape,
+    ondropbox,
   }: {
     scene: Scene;
     /** The shape the layers are drawn in. */
@@ -51,6 +60,11 @@
     onopenfile: (file: FileNode) => void;
     /** The user picked another shape. */
     onshape: (shape: Shape) => void;
+    /**
+     * The user dropped the top-level box at `path` into `target`; `shown` lists the other boxes of the target layer
+     * as drawn, in order.
+     */
+    ondropbox: (path: string, target: Target, shown: string[]) => void;
   } = $props();
 
   const boxes = $derived(scene.boxes);
@@ -167,6 +181,10 @@
     return () => clearTimeout(timer);
   });
 
+  /** The box being dragged, and where it would drop. */
+  let dragging = $state<string | undefined>();
+  let dropping = $state<Target | undefined>();
+
   /** Where a layer's node goes and how large it is. */
   function bounds(region: Region) {
     return region.kind === 'ring'
@@ -194,7 +212,7 @@
         position: { x, y },
         width,
         height,
-        data: { region },
+        data: { region, target: dropping?.place === region.place },
         class: 'region-node',
         draggable: false,
         selectable: false,
@@ -218,13 +236,57 @@
         activity: shown.get(box.id),
       },
       hidden: box.revealZoom > reached,
-      draggable: false,
+      // Only top-level boxes move, between layers; what is inside them goes with them (ADR 0011).
+      draggable: editable && box.kind === 'folder',
       selectable: false,
       connectable: false,
     })),
   );
 
-  const nodes = $derived([...regionNodes, ...boxNodes]);
+  /** Counts the drags that ended, so that the nodes are made again even when a drop changes nothing. */
+  let drops = $state(0);
+
+  // Svelte Flow moves a dragged node itself. Making the nodes again at the end of every drag puts each box back where
+  // the scene says, so a drop that changes nothing snaps the box back.
+  const nodes = $derived.by(() => {
+    void drops;
+    // Svelte Flow keeps the position it dragged a node to until it is given a new node object.
+    return [
+      ...regionNodes,
+      ...boxNodes.map((node) => (node.type === 'folder' ? { ...node } : node)),
+    ];
+  });
+
+  function pointer(event: MouseEvent | TouchEvent) {
+    const point = 'touches' in event ? event.changedTouches[0] : event;
+    return flow.screenToFlowPosition({ x: point.clientX, y: point.clientY });
+  }
+
+  function ondragstart({ targetNode }: { targetNode: Node | null }) {
+    const box = targetNode?.data.box as Box | undefined;
+    dragging = box?.kind === 'folder' ? box.path : undefined;
+  }
+
+  function ondrag({ event }: { event: MouseEvent | TouchEvent }) {
+    if (dragging !== undefined) {
+      dropping = dropTarget(scene, dragging, pointer(event));
+    }
+  }
+
+  function ondragstop({ event }: { event: MouseEvent | TouchEvent }) {
+    const path = dragging;
+    const target =
+      path === undefined ? undefined : dropTarget(scene, path, pointer(event));
+    dragging = undefined;
+    dropping = undefined;
+    // After Svelte Flow has finished with the drag, which it does after this handler.
+    requestAnimationFrame(() => (drops += 1));
+    if (path === undefined || target === undefined) {
+      return;
+    }
+    const shown = othersIn(scene, target.place, path).map((box) => box.path);
+    ondropbox(path, target, shown);
+  }
 
   /** Everything on the canvas, to fit the view to when the shape changes. */
   function sceneBounds() {
@@ -320,14 +382,30 @@
     fitViewOptions={{ padding: fitPadding }}
     {onmove}
     {onnodeclick}
+    onnodedragstart={ondragstart}
+    onnodedrag={ondrag}
+    onnodedragstop={ondragstop}
     minZoom={0.0005}
     maxZoom={12}
     zoomOnDoubleClick={false}
-    nodesDraggable={false}
+    nodesDraggable={editable}
     nodesConnectable={false}
     elementsSelectable={false}
     onlyRenderVisibleElements
   >
+    {#if dropping?.marker}
+      {@const marker = dropping.marker}
+      <ViewportPortal target="front">
+        <div
+          class="slot"
+          style:left="{marker.x}px"
+          style:top="{marker.y}px"
+          style:height="{marker.length}px"
+          style:width="{Math.max(GAP / 4, 4 / viewport.zoom)}px"
+          style:transform="translate(-50%, -50%) rotate({marker.angle}deg)"
+        ></div>
+      </ViewportPortal>
+    {/if}
     <Panel position="bottom-left">
       <div class="title">
         <h1>
@@ -456,6 +534,14 @@
   h1 a:focus-visible {
     outline: 2px solid var(--selected-border);
     outline-offset: 2px;
+  }
+
+  /* Where a dragged box would drop. */
+  .slot {
+    position: absolute;
+    border-radius: 999px;
+    background: var(--selected-border);
+    pointer-events: none;
   }
 
   /* Layers never take the pointer, so that dragging on them pans the canvas. */

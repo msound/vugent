@@ -18,6 +18,7 @@
   import { listen } from './lib/events';
   import { compare, type Activity } from './lib/activity';
   import { arrange } from './lib/arrange';
+  import { moveBox, type Target } from './lib/drop';
   import { measure, type Package } from './lib/layout';
   import {
     affects,
@@ -224,6 +225,13 @@
     }
   }
 
+  function move(path: string, target: Target, shown: string[]) {
+    const next = team.layout && moveBox(team.layout, path, target, shown);
+    if (next) {
+      void team.save(next);
+    }
+  }
+
   /** The summary of the selected review, once it has loaded. */
   const summary = $derived(view?.rev === rev ? view?.summary : undefined);
 
@@ -317,6 +325,7 @@
             ? `${team.error}\nEvery box is shown in Unsorted until the file is fixed.`
             : team.saveError}
           onshape={changeShape}
+          ondropbox={move}
           activity={view.activity}
           {polling}
           onopenfile={open}

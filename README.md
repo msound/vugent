@@ -45,7 +45,9 @@ layers:
       - "internal/store/sql"
 ```
 
-Boxes that aren't listed in a layer are shown in Unsorted, next to the layers. The buttons in the bottom-right corner
+Boxes that aren't listed in a layer are shown in Unsorted, next to the layers. Drag a box into a layer to place it:
+a line shows the slot it drops into, before, between or after the boxes there. Drag it to Unsorted to take it out of
+its layer. The buttons in the bottom-right corner
 draw the layers as rings, the first layer innermost, or as top-down or left-right bands, and save the choice in
 `.vugent.yaml`. Without the file, vugent shows four empty layers, Model, Business, Storage and Entry, and doesn't create
 the file until you change something. vugent always writes the file the same way, so a change shows up in a diff as

@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Region } from './arrange';
 
-  let { data }: { data: { region: Region } } = $props();
+  let { data }: { data: { region: Region; target?: boolean } } = $props();
 
   const region = $derived(data.region);
   /** Neighbouring layers alternate their shade, so that their edges show. */
@@ -22,6 +22,7 @@
   <svg
     class="region"
     class:odd
+    class:target={data.target}
     width={2 * region.outer}
     height={2 * region.outer}
     viewBox="0 0 {2 * region.outer} {2 * region.outer}"
@@ -45,6 +46,7 @@
   <div
     class="region band"
     class:odd
+    class:target={data.target}
     class:unsorted
     style:width="{region.width}px"
     style:height="{region.height}px"
@@ -78,6 +80,10 @@
     fill: var(--layer-fill-odd);
   }
 
+  svg.target path {
+    stroke: var(--selected-border);
+  }
+
   svg text {
     font-weight: 600;
     fill: currentColor;
@@ -97,6 +103,10 @@
   .band.unsorted {
     border-style: dashed;
     background: none;
+  }
+
+  .band.target {
+    border-color: var(--selected-border);
   }
 
   .label {
