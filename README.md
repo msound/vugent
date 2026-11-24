@@ -45,7 +45,10 @@ layers:
       - "internal/store/sql"
 ```
 
-Boxes that aren't listed in a layer are shown in Unsorted, next to the layers. Drag a box into a layer to place it:
+Boxes that aren't listed in a layer go to a layer by their folder's name, with a dashed border: `handler`, `http`,
+`api` and the like to the layer with the entry role, `service` or `usecase` to business, `model` or `domain` to model,
+`store`, `db` or `repository` to storage (see `web/src/lib/guess.ts`). The guess is only shown, never written. Other
+boxes are shown in Unsorted, next to the layers. Drag a box into a layer to place it:
 a line shows the slot it drops into, before, between or after the boxes there. Drag it to Unsorted to take it out of
 its layer. The buttons in the bottom-right corner
 draw the layers as rings, the first layer innermost, or as top-down or left-right bands, and save the choice in

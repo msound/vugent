@@ -154,6 +154,7 @@ describe('targets', () => {
       openZoom: 1,
       place: 'unsorted',
       slot: 0,
+      guessed: false,
     },
     ...['a', 'b'].map((name, n): Box => ({
       kind: 'file',

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FolderNode, Layout, Shape } from './api';
 import { arrange, type FolderBox, type Scene } from './arrange';
-import { dropTarget, moveBox, regionAt } from './drop';
+import { dropTarget, moveBox, othersIn, regionAt } from './drop';
 import type { Package } from './layout';
 
 function pack(path: string): Package {
@@ -109,6 +109,35 @@ describe('dropTarget', () => {
     expect(regionAt(scene, { x: 0, y: first.outer - 1 })?.id).toBe('layer:0');
     expect(regionAt(scene, { x: first.outer + 1, y: 0 })?.id).toBe('layer:1');
     expect(regionAt(scene, { x: 0, y: -second.outer - 1 })).toBeUndefined();
+  });
+});
+
+describe('guessed boxes', () => {
+  it('have no slots: a drop goes before them', () => {
+    const layout: Layout = {
+      version: 1,
+      shape: 'top-down',
+      layers: [{ name: 'Edge', role: 'entry', boxes: ['a'] }],
+    };
+    const scene = arrange([pack('a'), pack('http'), pack('z')], layout);
+    const guessed = boxAt(scene, 'http');
+    expect(guessed.guessed).toBe(true);
+
+    const target = dropTarget(scene, 'z', {
+      x: guessed.absX + guessed.width + 5,
+      y: center(guessed).y,
+    });
+
+    expect(target).toMatchObject({ place: 0, index: 1 });
+    expect(othersIn(scene, 0, 'z').map((box) => box.path)).toEqual(['a']);
+  });
+
+  it('are written once dropped, even where they were', () => {
+    const layout = layoutOf('top-down', ['a']);
+
+    const moved = moveBox(layout, 'http', { place: 0, index: 1 }, ['a']);
+
+    expect(moved?.layers[0].boxes).toEqual(['a', 'http']);
   });
 });
 

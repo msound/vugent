@@ -34,6 +34,7 @@
   <div
     class="folder change {folder.hue} {folder.shade}"
     class:open={data.open}
+    class:guessed={box.guessed}
     class:activity-dust={activity?.effect === 'dust'}
     class:activity-glow={activity?.effect === 'glow'}
     style:width="{box.width}px"
@@ -43,7 +44,9 @@
     style:--from-fill={from.fill}
     style:--from-border={from.border}
     style:--glow-size="{side * 0.08}px"
-    title="{box.path}/"
+    title={box.guessed
+      ? `${box.path}/ — placed by its name; drag it to place it for good`
+      : `${box.path}/`}
   >
     <span
       class="label"
@@ -71,6 +74,11 @@
     border-color: var(--change-border);
     background: var(--change-fill);
     color: var(--text);
+  }
+
+  /* A guess is shown, not saved (ADR 0012), so it looks less settled than a box the team placed. */
+  .folder.guessed {
+    border-style: dashed;
   }
 
   .folder.open {

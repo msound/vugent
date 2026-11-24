@@ -122,6 +122,67 @@ describe('groups', () => {
   });
 });
 
+describe('guesses', () => {
+  it('puts unlisted boxes in the first layer with the role their name suggests', () => {
+    const layout: Layout = {
+      version: 1,
+      shape: 'rings',
+      layers: [
+        { name: 'Core', role: 'model', boxes: ['x'] },
+        { name: 'Edge', role: 'entry', boxes: [] },
+        { name: 'More edge', role: 'entry', boxes: [] },
+      ],
+    };
+    const packages = [
+      'x',
+      'pkg/model',
+      'b/http',
+      'a/api',
+      'pkg/store',
+      'tools',
+    ].map((path) => pack(path));
+
+    const found = groups(packages, layout);
+
+    expect(found.map((group) => group.packages.map((p) => p.path))).toEqual([
+      ['x', 'pkg/model'],
+      ['a/api', 'b/http'],
+      [],
+      ['pkg/store', 'tools'],
+    ]);
+    expect(found.map((group) => group.guessed)).toEqual([
+      ['pkg/model'],
+      ['a/api', 'b/http'],
+      [],
+      [],
+    ]);
+    const scene = arrange(packages, layout);
+    expect(
+      tops(scene)
+        .filter((box) => box.guessed)
+        .map((box) => box.path),
+    ).toEqual(['pkg/model', 'a/api', 'b/http']);
+  });
+
+  it('never moves a listed box, and guesses nothing without a layout', () => {
+    const layout = layoutOf('rings', ['internal/store']);
+    const withRoles: Layout = {
+      ...layout,
+      layers: [
+        { ...layout.layers[0], role: 'entry' },
+        { name: 'S', role: 'storage', boxes: [] },
+      ],
+    };
+
+    expect(where(arrange([pack('internal/store')], withRoles))).toEqual({
+      'internal/store': [0, 0],
+    });
+    expect(where(arrange([pack('internal/store')], undefined))).toEqual({
+      'internal/store': ['unsorted', 0],
+    });
+  });
+});
+
 describe('arrange', () => {
   it('puts everything in Unsorted without a layout', () => {
     const scene = arrange([pack('b'), pack('a')], undefined);

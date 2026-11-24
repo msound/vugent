@@ -76,7 +76,10 @@ export function dropTarget(
   return best;
 }
 
-/** The top-level boxes in `place` other than the one at `path`, in order. */
+/**
+ * The listed top-level boxes in `place` other than the one at `path`, in order. Guessed boxes always follow the listed
+ * ones, so they have no slots of their own.
+ */
 export function othersIn(
   scene: Scene,
   place: Place,
@@ -85,7 +88,10 @@ export function othersIn(
   return scene.boxes
     .filter(
       (box): box is FolderBox =>
-        box.kind === 'folder' && box.place === place && box.path !== path,
+        box.kind === 'folder' &&
+        box.place === place &&
+        box.path !== path &&
+        !box.guessed,
     )
     .sort((a, b) => a.slot - b.slot);
 }

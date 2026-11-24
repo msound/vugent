@@ -15,6 +15,7 @@
 // layers, or below left-right bands.
 
 import type { FileNode, FolderNode, Layout, Role, Shape } from './api';
+import { guessRole } from './guess';
 import {
   comparePaths,
   FILE_HEIGHT,
@@ -60,6 +61,8 @@ export interface FolderBox extends BoxBase {
   place: Place;
   /** Its index in its layer's list of boxes, or in Unsorted. */
   slot: number;
+  /** Its layer is a guess from its name, which isn't saved until the box is dropped somewhere. */
+  guessed: boolean;
 }
 
 export interface FileBox extends BoxBase {
@@ -122,10 +125,17 @@ interface Group {
   place: Place;
   name: string;
   role?: Role;
+  /** The listed boxes in order, then the guessed ones by path. */
   packages: Package[];
+  /** The paths of the boxes that are only guessed to be here. */
+  guessed: string[];
 }
 
-/** Splits `packages` among the layers of `layout`, keeping each listed box in the first place it is listed. */
+/**
+ * Splits `packages` among the layers of `layout`, keeping each listed box in the first place it is listed. A box
+ * that isn't listed goes to the first layer with the role its folder's name suggests, after the listed boxes, or
+ * else to Unsorted.
+ */
 export function groups(
   packages: Package[],
   layout: Layout | undefined,
@@ -144,14 +154,28 @@ export function groups(
       placed.add(path);
       return [pack];
     }),
+    guessed: [],
   }));
-  const unsorted = packages
+  const unsorted: Group = {
+    place: 'unsorted',
+    name: 'Unsorted',
+    packages: [],
+    guessed: [],
+  };
+  const rest = packages
     .filter((pack) => !placed.has(pack.path))
     .sort((a, b) => comparePaths(a.path, b.path));
-  return [
-    ...layers,
-    { place: 'unsorted', name: 'Unsorted', packages: unsorted },
-  ];
+  for (const pack of rest) {
+    const role = guessRole(pack.path);
+    const layer = role && layers.find((group) => group.role === role);
+    if (layer) {
+      layer.packages.push(pack);
+      layer.guessed.push(pack.path);
+    } else {
+      unsorted.packages.push(pack);
+    }
+  }
+  return [...layers, unsorted];
 }
 
 /** Lays out `packages` in the layers of `layout`, or all in Unsorted when there is no layout. */
@@ -165,6 +189,7 @@ export function arrange(
   const shape: Shape = layout?.shape ?? 'rings';
 
   const scene: Scene = { shape, boxes: [], regions: [] };
+  const guessed = new Set(all.flatMap((group) => group.guessed));
   let right: number;
   let bottom: number;
   let top: number;
@@ -186,6 +211,11 @@ export function arrange(
       : { x: right + space, y: top };
   const width = below && hasLayers ? right - left : undefined;
   area(unsorted, origin, width, scene);
+  for (const box of scene.boxes) {
+    if (box.kind === 'folder' && guessed.has(box.path)) {
+      box.guessed = true;
+    }
+  }
   return scene;
 }
 
@@ -496,6 +526,7 @@ function place(
     openZoom,
     place: where,
     slot,
+    guessed: false,
   });
   for (const { file, x: fileX, y: fileY } of pack.files) {
     scene.boxes.push({
