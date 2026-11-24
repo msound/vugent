@@ -17,7 +17,15 @@
   import { listen } from './lib/events';
   import { compare, type Activity } from './lib/activity';
   import { layout, type Box } from './lib/layout';
-  import { affects, findFile, serial, touches, type Change } from './lib/live';
+  import {
+    affects,
+    findFile,
+    serial,
+    touches,
+    touchesLayout,
+    type Change,
+  } from './lib/live';
+  import { TeamLayout } from './lib/team.svelte';
   import { pick, rowsOf, type Row } from './lib/rows';
   import { summarize, type Summary } from './lib/summary';
 
@@ -60,6 +68,8 @@
   let diffVersion = $state(0);
   /** The server polls for changes rather than watching files (ADR 0008). */
   let polling = $state(false);
+  /** The team's layer layout from `.vugent.yaml` (ADR 0012), the same for every review. */
+  const team = new TeamLayout();
 
   function open(file: FileNode | undefined) {
     openFile = file;
@@ -160,6 +170,9 @@
 
   function onchange(change: Change) {
     void refreshHistory();
+    if (touchesLayout(change)) {
+      void team.reload();
+    }
     if (rev === undefined || !affects(change, rev)) {
       return;
     }
@@ -171,6 +184,7 @@
 
   onMount(() => {
     void refresh(true);
+    void team.reload();
     let opened = false;
     return listen({
       onopen: () => {
@@ -178,6 +192,7 @@
         if (opened) {
           void refreshHistory();
           void reloadReview();
+          void team.reload();
           diffVersion += 1;
         }
         opened = true;

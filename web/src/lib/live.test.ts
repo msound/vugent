@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { FileNode, FolderNode } from './api';
-import { affects, findFile, serial, touches, type Change } from './live';
+import {
+  affects,
+  findFile,
+  serial,
+  touches,
+  touchesLayout,
+  type Change,
+} from './live';
 
 const SHA = 'a'.repeat(40);
 
@@ -23,6 +30,17 @@ describe('affects', () => {
     ]);
     expect(affected(index)).toEqual(['worktree', 'index', 'unstaged']);
     expect(affected(refs)).toEqual(['worktree', 'index', 'unstaged', 'branch']);
+  });
+});
+
+describe('touchesLayout', () => {
+  it('needs a files change that names the layout file, or no paths', () => {
+    expect(touchesLayout(files('a.txt', '.vugent.yaml'))).toBe(true);
+    expect(touchesLayout(unknownFiles)).toBe(true);
+    expect(touchesLayout(files('a.txt'))).toBe(false);
+    expect(touchesLayout(files('sub/.vugent.yaml'))).toBe(false);
+    expect(touchesLayout(index)).toBe(false);
+    expect(touchesLayout(refs)).toBe(false);
   });
 });
 

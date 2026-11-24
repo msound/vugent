@@ -42,6 +42,20 @@ export function touches(change: Change, rev: Rev, path: string): boolean {
   );
 }
 
+/** The layout file's path, relative to the reviewed folder (ADR 0012). */
+export const LAYOUT_FILE = '.vugent.yaml';
+
+/**
+ * Whether `change` may have changed the layout file: a `files` change that names it, or that names no paths. The
+ * layout is read from the working tree for every review, so the selected review does not matter.
+ */
+export function touchesLayout(change: Change): boolean {
+  return (
+    change.kind === 'files' &&
+    (change.paths === null || change.paths.includes(LAYOUT_FILE))
+  );
+}
+
 /** The file at `path` in `tree`, if there is one. */
 export function findFile(tree: FolderNode, path: string): FileNode | undefined {
   for (const child of tree.children) {

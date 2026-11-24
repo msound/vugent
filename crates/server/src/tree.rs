@@ -1,8 +1,22 @@
 //! Turns the flat list of reviewed files into the folder tree that `GET /api/tree` returns, colored as ADR 0004
 //! describes.
 
+use std::collections::HashSet;
+
 use serde::Serialize;
 use vugent_git::{FileEntry, Status};
+
+/// The paths of the top-level boxes of `files` (ADR 0011): every folder that holds files directly, with `.` for the
+/// reviewed folder itself.
+pub fn boxes(files: &[FileEntry]) -> HashSet<String> {
+    files
+        .iter()
+        .map(|file| match file.path.rsplit_once('/') {
+            Some((folder, _)) => folder.to_owned(),
+            None => ".".to_owned(),
+        })
+        .collect()
+}
 
 /// A folder or a file of the reviewed folder.
 #[derive(Debug, PartialEq, Eq, Serialize)]

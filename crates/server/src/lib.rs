@@ -2,10 +2,11 @@
 
 mod access;
 mod events;
+mod layout;
 mod tree;
 
 use std::borrow::Cow;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use axum::extract::{FromRef, Path, Query, State};
 use axum::http::{StatusCode, Uri, header};
@@ -33,6 +34,8 @@ struct Frontend;
 struct AppState {
     review: Arc<Review>,
     events: Events,
+    /// Held while the layout is saved, so that two saves never interleave.
+    saving: Arc<Mutex<()>>,
 }
 
 impl FromRef<AppState> for Arc<Review> {
@@ -57,11 +60,13 @@ pub fn router(review: Review, events: Events) -> Router {
         .route("/api/tree", get(tree))
         .route("/api/diff", get(diff))
         .route("/api/highlight/{id}", get(highlight))
+        .route("/api/layout", get(get_layout).put(put_layout))
         .route("/api/events", get(events::events))
         .fallback(frontend)
         .with_state(AppState {
             review: Arc::new(review),
             events,
+            saving: Arc::default(),
         })
 }
 
@@ -135,6 +140,40 @@ async fn tree(State(review): State<Arc<Review>>, Query(query): Query<TreeQuery>)
     })
     .await;
     json_response(result)
+}
+
+/// `GET /api/layout`: the team's layer layout from `.vugent.yaml` (ADR 0012), the default one when there is no file,
+/// or why the file can't be read.
+async fn get_layout(State(review): State<Arc<Review>>) -> Response {
+    let result = tokio::task::spawn_blocking(move || Ok(layout::read(review.dir()))).await;
+    json_response(result)
+}
+
+/// `PUT /api/layout`: saves the layout in `.vugent.yaml`, dropping boxes that aren't in the working tree and boxes
+/// listed twice, and answers with the layout as saved. A file that can't be read is never overwritten (409 Conflict).
+async fn put_layout(State(state): State<AppState>, Json(body): Json<layout::Layout>) -> Response {
+    let result = tokio::task::spawn_blocking(move || {
+        let _saving = state.saving.lock().unwrap_or_else(PoisonError::into_inner);
+        let boxes = match state.review.files(&Rev::WorkTree) {
+            Ok(files) => tree::boxes(&files),
+            Err(error) => return error_response(&error),
+        };
+        let (status, message) =
+            match layout::save(state.review.dir(), body, |path| boxes.contains(path)) {
+                Ok(layout) => {
+                    return ([(header::CACHE_CONTROL, "no-store")], Json(layout)).into_response();
+                }
+                Err(layout::SaveError::Invalid(message)) => (StatusCode::BAD_REQUEST, message),
+                Err(layout::SaveError::Unreadable(message)) => (StatusCode::CONFLICT, message),
+                Err(layout::SaveError::Io(error)) => (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    format!("cannot write {}: {}", layout::FILE, error_message(&error)),
+                ),
+            };
+        (status, [(header::CACHE_CONTROL, "no-store")], message).into_response()
+    })
+    .await;
+    result.unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
 }
 
 #[derive(Debug, Deserialize)]
@@ -254,13 +293,15 @@ fn cached_json_response<T: serde::Serialize>(
     result: Result<Result<T, vugent_git::Error>, tokio::task::JoinError>,
     cache: &'static str,
 ) -> Response {
-    let error = match result {
-        Ok(Ok(value)) => {
-            return ([(header::CACHE_CONTROL, cache)], Json(value)).into_response();
-        }
-        Ok(Err(error)) => error,
-        Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
-    };
+    match result {
+        Ok(Ok(value)) => ([(header::CACHE_CONTROL, cache)], Json(value)).into_response(),
+        Ok(Err(error)) => error_response(&error),
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
+/// Answers with a git error as plain text, never cached.
+fn error_response(error: &vugent_git::Error) -> Response {
     let status = match error {
         vugent_git::Error::NotFound(_) => StatusCode::NOT_FOUND,
         _ => StatusCode::INTERNAL_SERVER_ERROR,
@@ -268,7 +309,7 @@ fn cached_json_response<T: serde::Serialize>(
     (
         status,
         [(header::CACHE_CONTROL, "no-store")],
-        error_message(&error),
+        error_message(error),
     )
         .into_response()
 }
@@ -510,6 +551,107 @@ mod tests {
         let file = &tree["children"][0]["children"][0];
         assert_eq!(file["path"], "src/a.txt");
         assert_eq!(file["status"], "modified");
+    }
+
+    async fn put_in(dir: &std::path::Path, path: &str, body: serde_json::Value) -> Response {
+        let review = Review::new(dir);
+        router(review.clone(), Events::new(review, true))
+            .oneshot(
+                Request::put(path)
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(body.to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn layout_defaults_without_a_file() {
+        let tmp = repo();
+
+        let response = get_in(tmp.path(), "/api/layout").await;
+
+        assert_eq!(response.status(), StatusCode::OK);
+        let read = json(response).await;
+        assert_eq!(read["layout"]["shape"], "rings");
+        assert_eq!(read["layout"]["layers"][1]["name"], "Business");
+        assert!(read.get("error").is_none());
+        assert!(!tmp.path().join(".vugent.yaml").exists());
+    }
+
+    #[tokio::test]
+    async fn layout_is_saved_as_yaml_without_missing_boxes() {
+        let tmp = repo();
+        std::fs::write(tmp.path().join("top.txt"), "x\n").unwrap();
+        let layout = serde_json::json!({
+            "version": 1,
+            "shape": "top-down",
+            "layers": [
+                { "name": "Core", "role": "model", "boxes": ["src", "gone", "src"] },
+                { "name": "Root", "boxes": ["."] },
+            ],
+        });
+
+        let response = put_in(tmp.path(), "/api/layout", layout).await;
+
+        assert_eq!(response.status(), StatusCode::OK);
+        let saved = json(response).await;
+        assert_eq!(saved["layers"][0]["boxes"], serde_json::json!(["src"]));
+        assert_eq!(
+            std::fs::read_to_string(tmp.path().join(".vugent.yaml")).unwrap(),
+            "version: 1\nshape: top-down\nlayers:\n  - name: \"Core\"\n    role: model\n    boxes:\n      - \"src\"\n  - name: \"Root\"\n    boxes:\n      - \".\"\n"
+        );
+        let read = json(get_in(tmp.path(), "/api/layout").await).await;
+        assert_eq!(read["layout"], saved);
+    }
+
+    #[tokio::test]
+    async fn an_unreadable_layout_is_reported_and_kept() {
+        let tmp = repo();
+        let file = tmp.path().join(".vugent.yaml");
+        std::fs::write(&file, "version: 1\nshape: rings\nlayers:\n  - name: no\n").unwrap();
+
+        let read = json(get_in(tmp.path(), "/api/layout").await).await;
+        let saved = put_in(
+            tmp.path(),
+            "/api/layout",
+            serde_json::json!({ "version": 1, "shape": "rings", "layers": [] }),
+        )
+        .await;
+
+        assert!(read["layout"].is_null());
+        assert!(
+            read["error"]
+                .as_str()
+                .unwrap()
+                .starts_with(".vugent.yaml: line 4:"),
+            "{read}"
+        );
+        assert_eq!(saved.status(), StatusCode::CONFLICT);
+        assert!(std::fs::read_to_string(&file).unwrap().contains("name: no"));
+    }
+
+    #[tokio::test]
+    async fn an_invalid_layout_is_a_bad_request() {
+        let tmp = repo();
+
+        let unnamed = put_in(
+            tmp.path(),
+            "/api/layout",
+            serde_json::json!({ "version": 1, "shape": "rings", "layers": [{ "name": " ", "boxes": [] }] }),
+        )
+        .await;
+        let newer = put_in(
+            tmp.path(),
+            "/api/layout",
+            serde_json::json!({ "version": 2, "shape": "rings", "layers": [] }),
+        )
+        .await;
+
+        assert_eq!(unnamed.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(newer.status(), StatusCode::BAD_REQUEST);
+        assert!(!tmp.path().join(".vugent.yaml").exists());
     }
 
     #[tokio::test]

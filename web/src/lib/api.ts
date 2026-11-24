@@ -153,6 +153,35 @@ export interface CommitDetails {
  */
 export type Rev = string;
 
+/** How the layers are drawn (ADR 0011). */
+export type Shape = 'rings' | 'top-down' | 'left-right';
+
+/** What a layer is for, which the automatic guesses use, whatever the layer is called or where it is. */
+export type Role = 'model' | 'business' | 'storage' | 'entry';
+
+/** A named group of top-level boxes, in the user's order. */
+export interface Layer {
+  name: string;
+  role?: Role;
+  /** Paths of top-level boxes, in order along the layer. */
+  boxes: string[];
+}
+
+/** The team's layer layout, from the committed `.vugent.yaml` (ADR 0012). */
+export interface Layout {
+  version: number;
+  shape: Shape;
+  /** The first is the innermost ring, the top band or the left band. */
+  layers: Layer[];
+}
+
+/** The layout file as the server read it: the layout, or why the file can't be read. */
+export interface LayoutRead {
+  /** The default layout when there is no file; absent when the file can't be read. */
+  layout?: Layout;
+  error?: string;
+}
+
 /** A request the server answered with an error. */
 export class HttpError extends Error {
   constructor(
@@ -221,6 +250,25 @@ export async function fetchHighlight(
     `/api/highlight/${encodeURIComponent(id)}?${query}`,
   );
   return body.lines;
+}
+
+/** The team's layout, read from the working tree for every review. */
+export function fetchLayout(): Promise<LayoutRead> {
+  return getJson('/api/layout');
+}
+
+/** Saves the layout in `.vugent.yaml`, answering with the layout as saved. */
+export async function saveLayout(layout: Layout): Promise<Layout> {
+  const response = await fetch('/api/layout', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(layout),
+  });
+  if (!response.ok) {
+    const message = (await response.text()).trim();
+    throw new HttpError(message || `HTTP ${response.status}`, response.status);
+  }
+  return response.json() as Promise<Layout>;
 }
 
 /** A commit's message, trailers, author and committer, by its full SHA. */
