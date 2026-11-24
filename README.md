@@ -56,6 +56,9 @@ draw the layers as rings, the first layer innermost, or as top-down or left-righ
 the file until you change something. vugent always writes the file the same way, so a change shows up in a diff as
 lines moved; `git checkout .vugent.yaml` undoes it.
 
+A box with nothing changed in its files in the selected review is collapsed: it shows how many files it holds, but
+not the files, until you double-click it. This keeps large repositories responsive.
+
 The Layers button next to the shapes lists the layers, to rename them, move them inwards or outwards (up or down, left
 or right for bands), remove them or add more. A layer keeps its role when it is renamed or moved; vugent's guesses use
 the role, not the name. Removing a layer sends its boxes to Unsorted.

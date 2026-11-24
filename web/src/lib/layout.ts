@@ -1,6 +1,11 @@
 // Measures the top-level boxes of ADR 0011: every folder that holds files directly stands in for a package, and is a
 // box of its own holding those files. elkjs packs each box's files in a Web Worker, the same way every time for the
 // same contents (ADR 0012). Where the boxes go on the canvas is decided by `arrange`.
+//
+// Every file is drawn the same size, in name order, so how a box's files are packed depends only on how many there
+// are. Each number of files is packed once and kept for the page's lifetime: a service of 10,000 files has a few
+// hundred such numbers, and a live update usually has none that are new. A box with nothing changed in it is
+// collapsed (#46): it is given the size it has open, so opening it moves nothing, but its files aren't drawn.
 
 import ELK, { type ElkNode } from 'elkjs/lib/elk-api';
 import elkWorkerUrl from 'elkjs/lib/elk-worker.min.js?url';
@@ -34,7 +39,20 @@ export interface Package {
   /** Height of the band at the top that holds the box's name. */
   header: number;
   files: PlacedFile[];
+  /** Nothing changed in the box's own files in this review, so its files are only drawn once the user opens it. */
+  collapsed: boolean;
 }
+
+/** How a box with some number of files is packed: its size, and where each file goes, in name order. */
+interface Packing {
+  width: number;
+  height: number;
+  header: number;
+  places: { x: number; y: number }[];
+}
+
+/** Packings by number of files, for the page's lifetime. */
+const packings = new Map<number, Packing>();
 
 /** Every folder of `root` that holds files directly, `root` included, ordered by path. */
 export function packagesOf(root: FolderNode): FolderNode[] {
@@ -91,41 +109,63 @@ let elk: InstanceType<typeof ELK> | undefined;
 
 /** Measures every top-level box of `root` and places the files inside each one. */
 export async function measure(root: FolderNode): Promise<Package[]> {
-  elk ??= new ELK({ workerUrl: elkWorkerUrl });
-
   const folders = packagesOf(root);
-  const spacing = folders.map((folder) => spacingFor(filesOf(folder).length));
+  await pack(folders.map((folder) => filesOf(folder).length));
+  return folders.map((folder) => {
+    const files = filesOf(folder);
+    const packing = packings.get(files.length)!;
+    return {
+      path: pathOf(folder),
+      folder,
+      width: packing.width,
+      height: packing.height,
+      header: packing.header,
+      files: files.map((file, at) => ({ file, ...packing.places[at] })),
+      collapsed: folder.own.hue === 'none',
+    };
+  });
+}
+
+/** Packs, with elkjs, every number of files in `counts` that hasn't been packed yet. */
+async function pack(counts: number[]) {
+  const fresh = [...new Set(counts)].filter((count) => !packings.has(count));
+  if (fresh.length === 0) {
+    return;
+  }
+  elk ??= new ELK({ workerUrl: elkWorkerUrl });
+  const spacing = fresh.map(spacingFor);
   const graph: ElkNode = {
     id: 'root',
     // Only the boxes' insides matter; the boxes themselves are placed by `arrange`.
     layoutOptions: { 'elk.algorithm': 'fixed' },
-    children: folders.map((folder, index) => ({
-      id: `d:${index}`,
+    children: fresh.map((count, index) => ({
+      id: `n:${count}`,
       layoutOptions: packing(spacing[index]),
-      children: filesOf(folder).map((file, at) => ({
-        id: `f:${index}:${at}`,
+      children: Array.from({ length: count }, (_, at) => ({
+        id: `f:${count}:${at}`,
         width: FILE_WIDTH,
         height: FILE_HEIGHT,
       })),
     })),
   };
   const result = await elk.layout(graph);
-
-  return (result.children ?? []).map((box, index) => {
-    const folder = folders[index];
-    const files = filesOf(folder);
-    return {
-      path: pathOf(folder),
-      folder,
+  const byId = new Map((result.children ?? []).map((box) => [box.id, box]));
+  fresh.forEach((count, index) => {
+    const box = byId.get(`n:${count}`)!;
+    const places = new Map(
+      (box.children ?? []).map((child) => [
+        child.id,
+        { x: child.x ?? 0, y: child.y ?? 0 },
+      ]),
+    );
+    packings.set(count, {
       width: box.width ?? FILE_WIDTH,
       height: box.height ?? FILE_HEIGHT,
       header: spacing[index].header,
-      files: (box.children ?? []).map((child, at) => ({
-        file: files[at],
-        x: child.x ?? 0,
-        y: child.y ?? 0,
-      })),
-    };
+      places: Array.from({ length: count }, (_, at) =>
+        places.get(`f:${count}:${at}`)!,
+      ),
+    });
   });
 }
 

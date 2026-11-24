@@ -122,7 +122,12 @@ layers:
   to right and wrap into another row; in left-right bands they go top to bottom and wrap into another column.
 * Unsorted sits to the right of rings and top-down bands, and below left-right bands.
 * elkjs, in its Web Worker, still packs the files inside each box (ADR 0001); placing the boxes in layers is
-  vugent's own code.
+  vugent's own code. Every file is the same size, so a box's packing depends only on how many files it holds: each
+  number of files is packed once and kept while the page is open.
+* A box with nothing changed in its own files is collapsed (#46): it keeps the size it has open, so opening it
+  moves nothing, but its files aren't drawn and it doesn't open by zooming in. Double-clicking it opens it, and the
+  opened boxes are kept in local storage with the other personal settings. On Kubernetes (32,000 files, 5,000
+  boxes) this took the canvas from 11 to 5 seconds to appear and the page's memory from 1.4 GB to 300 MB.
 * Dragging a top-level box drops it into a slot: before, between or after the boxes of a layer, or into Unsorted.
   While dragging, a marker shows the slot. A drop that leaves the box's layer and order as they were writes
   nothing.

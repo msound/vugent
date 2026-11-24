@@ -48,6 +48,7 @@
     onshape,
     ondropbox,
     onlayout,
+    onopenbox,
   }: {
     scene: Scene;
     /** The shape the layers are drawn in. */
@@ -72,6 +73,8 @@
     ondropbox: (path: string, target: Target, shown: string[]) => void;
     /** The user changed the layers. */
     onlayout: (next: Layout) => void;
+    /** The user opened a collapsed box, with nothing changed in it, to see its files. */
+    onopenbox: (path: string) => void;
   } = $props();
 
   const boxes = $derived(scene.boxes);
@@ -371,6 +374,9 @@
     if (box.kind === 'file') {
       onopenfile(box.file);
     } else {
+      if (box.collapsed) {
+        onopenbox(box.path);
+      }
       void flow.fitBounds(
         { x: box.absX, y: box.absY, width: box.width, height: box.height },
         { duration: 400, padding: fitPadding },

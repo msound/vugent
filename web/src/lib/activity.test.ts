@@ -155,6 +155,8 @@ describe('targets', () => {
       place: 'unsorted',
       slot: 0,
       guessed: false,
+      collapsed: false,
+      files: 2,
     },
     ...['a', 'b'].map((name, n): Box => ({
       kind: 'file',

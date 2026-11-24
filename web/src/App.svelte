@@ -28,6 +28,7 @@
     touchesLayout,
     type Change,
   } from './lib/live';
+  import { loadOpened, rememberOpened } from './lib/opened';
   import { TeamLayout } from './lib/team.svelte';
   import { pick, rowsOf, type Row } from './lib/rows';
   import { summarize, type Summary } from './lib/summary';
@@ -212,10 +213,25 @@
 
   const selectedRow = $derived(rows?.find((row) => row.rev === rev));
 
+  /** The collapsed boxes the user opened, kept per reviewed folder (#46). */
+  let opened = $state<ReadonlySet<string>>(new Set());
+  $effect(() => {
+    if (name !== undefined) {
+      opened = loadOpened(name);
+    }
+  });
+
+  function openBox(path: string) {
+    if (name !== undefined && !opened.has(path)) {
+      opened = new Set([...opened, path]);
+      rememberOpened(name, opened);
+    }
+  }
+
   /** The boxes in the team's layers, or all in Unsorted while `.vugent.yaml` can't be read (ADR 0012). */
   const scene = $derived(
     view
-      ? arrange(view.packages, team.error ? undefined : team.layout)
+      ? arrange(view.packages, team.error ? undefined : team.layout, opened)
       : undefined,
   );
 
@@ -327,6 +343,7 @@
           layout={team.error ? undefined : team.layout}
           onlayout={(next) => void team.save(next)}
           onshape={changeShape}
+          onopenbox={openBox}
           ondropbox={move}
           activity={view.activity}
           {polling}

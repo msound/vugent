@@ -21,7 +21,12 @@
       : Math.min(
           box.height * 0.22,
           (box.width * 1.6) /
-            Math.max(box.name.length + (counts ? counts.length + 1 : 0), 4),
+            Math.max(
+              box.name.length +
+                (counts ? counts.length + 1 : 0) +
+                (box.collapsed ? String(box.files).length + 7 : 0),
+              4,
+            ),
         ),
   );
   // Only a closed folder shows activity; an open one leaves it to what it contains.
@@ -44,9 +49,13 @@
     style:--from-fill={from.fill}
     style:--from-border={from.border}
     style:--glow-size="{side * 0.08}px"
-    title={box.guessed
-      ? `${box.path}/ — placed by its name; drag it to place it for good`
-      : `${box.path}/`}
+    title={[
+      `${box.path}/`,
+      box.guessed ? 'placed by its name; drag it to place it for good' : '',
+      box.collapsed ? 'nothing changed; double-click to show its files' : '',
+    ]
+      .filter(Boolean)
+      .join(' — ')}
   >
     <span
       class="label"
@@ -58,6 +67,12 @@
       <span class="name">{box.name}</span>
       {#if counts}
         <span class="counts">{counts}</span>
+      {/if}
+      {#if box.collapsed}
+        <span class="files">
+          {box.files}
+          {box.files === 1 ? 'file' : 'files'}
+        </span>
       {/if}
     </span>
     {#if activity?.effect === 'dust'}
@@ -103,6 +118,12 @@
     overflow: hidden;
     font-weight: 600;
     text-overflow: ellipsis;
+  }
+
+  .files {
+    flex-shrink: 0;
+    font-weight: 400;
+    color: var(--text-muted);
   }
 
   .counts {

@@ -63,6 +63,10 @@ export interface FolderBox extends BoxBase {
   slot: number;
   /** Its layer is a guess from its name, which isn't saved until the box is dropped somewhere. */
   guessed: boolean;
+  /** Nothing changed in it, so its files aren't drawn until the user opens it (#46). */
+  collapsed: boolean;
+  /** How many files it holds. */
+  files: number;
 }
 
 export interface FileBox extends BoxBase {
@@ -178,12 +182,23 @@ export function groups(
   return [...layers, unsorted];
 }
 
-/** Lays out `packages` in the layers of `layout`, or all in Unsorted when there is no layout. */
+/**
+ * Lays out `packages` in the layers of `layout`, or all in Unsorted when there is no layout. A collapsed box shows its
+ * files only once its path is in `opened`.
+ */
 export function arrange(
   packages: Package[],
   layout: Layout | undefined,
+  opened: ReadonlySet<string> = new Set(),
 ): Scene {
-  const all = groups(packages, layout);
+  const all = groups(
+    packages.map((pack) =>
+      pack.collapsed && opened.has(pack.path)
+        ? { ...pack, collapsed: false }
+        : pack,
+    ),
+    layout,
+  );
   const layers = all.slice(0, -1);
   const unsorted = all[all.length - 1];
   const shape: Shape = layout?.shape ?? 'rings';
@@ -508,7 +523,10 @@ function place(
   scene: Scene,
 ) {
   const id = `d:${pack.path}`;
-  const openZoom = OPEN_PIXELS / Math.min(pack.width, pack.height);
+  // A collapsed box never opens by zooming in.
+  const openZoom = pack.collapsed
+    ? Infinity
+    : OPEN_PIXELS / Math.min(pack.width, pack.height);
   scene.boxes.push({
     kind: 'folder',
     id,
@@ -527,7 +545,12 @@ function place(
     place: where,
     slot,
     guessed: false,
+    collapsed: pack.collapsed,
+    files: pack.files.length,
   });
+  if (pack.collapsed) {
+    return;
+  }
   for (const { file, x: fileX, y: fileY } of pack.files) {
     scene.boxes.push({
       kind: 'file',

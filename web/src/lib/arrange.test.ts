@@ -21,7 +21,15 @@ function pack(path: string, width = 600, height = 300): Package {
     hue: 'none',
     children: [],
   };
-  return { path, folder, width, height, header: 36, files: [] };
+  return {
+    path,
+    folder,
+    width,
+    height,
+    header: 36,
+    files: [],
+    collapsed: false,
+  };
 }
 
 function layoutOf(shape: Shape, ...layers: string[][]): Layout {
@@ -346,6 +354,70 @@ describe('arrange', () => {
     });
   });
 });
+
+describe('collapsed boxes', () => {
+  const file = (path: string) => ({
+    file: {
+      kind: 'file' as const,
+      name: path.split('/').pop()!,
+      path,
+      status: 'unchanged' as const,
+      added: 0,
+      removed: 0,
+      binary: false,
+      submodule: false,
+      untracked: false,
+      lines: 1,
+      hue: 'none' as const,
+    },
+    x: 10,
+    y: 40,
+  });
+  const quiet: Package = {
+    ...pack('quiet'),
+    files: [file('quiet/a.go')],
+    collapsed: true,
+  };
+  const busy: Package = { ...pack('busy'), files: [file('busy/b.go')] };
+  const layout = layoutOf('top-down', ['quiet', 'busy']);
+
+  it('keep their size and slot but leave their files out until opened', () => {
+    const closed = arrange([quiet, busy], layout);
+    const opened = arrange([quiet, busy], layout, new Set(['quiet']));
+
+    expect(closed.boxes.map((box) => box.id)).toEqual([
+      'd:quiet',
+      'd:busy',
+      'f:busy/b.go',
+    ]);
+    expect(boxOf(closed, 'quiet')).toMatchObject({
+      collapsed: true,
+      files: 1,
+      openZoom: Infinity,
+    });
+    expect(opened.boxes.map((box) => box.id)).toEqual([
+      'd:quiet',
+      'f:quiet/a.go',
+      'd:busy',
+      'f:busy/b.go',
+    ]);
+    expect(boxOf(opened, 'quiet').collapsed).toBe(false);
+    // Opening moves nothing.
+    for (const path of ['quiet', 'busy']) {
+      const [a, b] = [boxOf(closed, path), boxOf(opened, path)];
+      expect([a.absX, a.absY, a.width, a.height]).toEqual([
+        b.absX,
+        b.absY,
+        b.width,
+        b.height,
+      ]);
+    }
+  });
+});
+
+function boxOf(scene: Scene, path: string): FolderBox {
+  return tops(scene).find((box) => box.path === path)!;
+}
 
 describe('flow', () => {
   it('wraps into another row once a row is full', () => {

@@ -15,7 +15,15 @@ function pack(path: string): Package {
     hue: 'none',
     children: [],
   };
-  return { path, folder, width: 400, height: 200, header: 36, files: [] };
+  return {
+    path,
+    folder,
+    width: 400,
+    height: 200,
+    header: 36,
+    files: [],
+    collapsed: false,
+  };
 }
 
 function layoutOf(shape: Shape, ...layers: string[][]): Layout {
