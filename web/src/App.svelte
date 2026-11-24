@@ -324,6 +324,8 @@
           warning={team.error
             ? `${team.error}\nEvery box is shown in Unsorted until the file is fixed.`
             : team.saveError}
+          layout={team.error ? undefined : team.layout}
+          onlayout={(next) => void team.save(next)}
           onshape={changeShape}
           ondropbox={move}
           activity={view.activity}

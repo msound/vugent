@@ -22,8 +22,9 @@
   import { targets } from './activity';
   import FileView from './FileView.svelte';
   import FolderView from './FolderView.svelte';
+  import LayersPanel from './LayersPanel.svelte';
   import RegionView from './RegionView.svelte';
-  import { fetchVersion, type FileNode, type Shape } from './api';
+  import { fetchVersion, type FileNode, type Layout, type Shape } from './api';
   import {
     GAP,
     type Box,
@@ -38,6 +39,7 @@
   let {
     scene,
     shape,
+    layout,
     editable = false,
     warning,
     activity,
@@ -45,10 +47,13 @@
     onopenfile,
     onshape,
     ondropbox,
+    onlayout,
   }: {
     scene: Scene;
     /** The shape the layers are drawn in. */
     shape: Shape;
+    /** The team's layout, to change its layers; absent while it can't be read. */
+    layout?: Layout;
     /** Whether the layout can be changed; not while `.vugent.yaml` can't be read. */
     editable?: boolean;
     /** Why the layout can't be read or saved, shown over the canvas. */
@@ -65,6 +70,8 @@
      * as drawn, in order.
      */
     ondropbox: (path: string, target: Target, shown: string[]) => void;
+    /** The user changed the layers. */
+    onlayout: (next: Layout) => void;
   } = $props();
 
   const boxes = $derived(scene.boxes);
@@ -458,33 +465,38 @@
       {#if warning}
         <p class="warning" role="alert">{warning}</p>
       {/if}
-      <div class="shapes" role="group" aria-label="Shape of the layers">
-        {#each shapes as [value, name] (value)}
-          <button
-            type="button"
-            aria-pressed={shape === value}
-            aria-label={name}
-            title={name}
-            disabled={!editable}
-            onclick={() => onshape(value)}
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              {#if value === 'rings'}
-                <circle cx="12" cy="12" r="3" />
-                <circle cx="12" cy="12" r="6.5" />
-                <circle cx="12" cy="12" r="10" />
-              {:else if value === 'top-down'}
-                <rect x="3" y="3" width="18" height="5" rx="1" />
-                <rect x="3" y="10" width="18" height="5" rx="1" />
-                <rect x="3" y="17" width="18" height="4" rx="1" />
-              {:else}
-                <rect x="3" y="3" width="5" height="18" rx="1" />
-                <rect x="10" y="3" width="5" height="18" rx="1" />
-                <rect x="17" y="3" width="4" height="18" rx="1" />
-              {/if}
-            </svg>
-          </button>
-        {/each}
+      <div class="controls">
+        {#if layout}
+          <LayersPanel {layout} {editable} onchange={onlayout} />
+        {/if}
+        <div class="shapes" role="group" aria-label="Shape of the layers">
+          {#each shapes as [value, name] (value)}
+            <button
+              type="button"
+              aria-pressed={shape === value}
+              aria-label={name}
+              title={name}
+              disabled={!editable}
+              onclick={() => onshape(value)}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                {#if value === 'rings'}
+                  <circle cx="12" cy="12" r="3" />
+                  <circle cx="12" cy="12" r="6.5" />
+                  <circle cx="12" cy="12" r="10" />
+                {:else if value === 'top-down'}
+                  <rect x="3" y="3" width="18" height="5" rx="1" />
+                  <rect x="3" y="10" width="18" height="5" rx="1" />
+                  <rect x="3" y="17" width="18" height="4" rx="1" />
+                {:else}
+                  <rect x="3" y="3" width="5" height="18" rx="1" />
+                  <rect x="10" y="3" width="5" height="18" rx="1" />
+                  <rect x="17" y="3" width="4" height="18" rx="1" />
+                {/if}
+              </svg>
+            </button>
+          {/each}
+        </div>
       </div>
     </Panel>
   </SvelteFlow>
@@ -559,9 +571,15 @@
     border-radius: 6px;
   }
 
+  .controls {
+    display: flex;
+    align-items: flex-end;
+    justify-content: flex-end;
+    gap: 0.4rem;
+  }
+
   .shapes {
     width: fit-content;
-    margin-left: auto;
   }
 
   .warning {

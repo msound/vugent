@@ -53,6 +53,10 @@ draw the layers as rings, the first layer innermost, or as top-down or left-righ
 the file until you change something. vugent always writes the file the same way, so a change shows up in a diff as
 lines moved; `git checkout .vugent.yaml` undoes it.
 
+The Layers button next to the shapes lists the layers, to rename them, move them inwards or outwards (up or down, left
+or right for bands), remove them or add more. A layer keeps its role when it is renamed or moved; vugent's guesses use
+the role, not the name. Removing a layer sends its boxes to Unsorted.
+
 ## Running on a remote server
 
 When vugent runs on a server you reach over SSH, the safest way to open it is to forward its port, so that vugent
