@@ -21,23 +21,45 @@
   import { targets } from './activity';
   import FileView from './FileView.svelte';
   import FolderView from './FolderView.svelte';
-  import { fetchVersion, type FileNode } from './api';
-  import { FILE_WIDTH, type Box, type FileBox } from './layout';
+  import RegionView from './RegionView.svelte';
+  import { fetchVersion, type FileNode, type Shape } from './api';
+  import type { Box, FileBox, Region, Scene } from './arrange';
+  import { FILE_WIDTH } from './layout';
   import { applyTheme, loadTheme, rememberTheme, type Theme } from './theme';
 
   let {
-    boxes,
+    scene,
+    shape,
+    editable = false,
+    warning,
     activity,
     polling = false,
     onopenfile,
+    onshape,
   }: {
-    boxes: Box[];
+    scene: Scene;
+    /** The shape the layers are drawn in. */
+    shape: Shape;
+    /** Whether the layout can be changed; not while `.vugent.yaml` can't be read. */
+    editable?: boolean;
+    /** Why the layout can't be read or saved, shown over the canvas. */
+    warning?: string;
     /** The boxes whose line counts changed in the last live update, by box id, and a number for that update. */
     activity?: { nonce: number; changed: Map<string, Activity> };
     /** The server polls for changes rather than watching files (ADR 0008). */
     polling?: boolean;
     onopenfile: (file: FileNode) => void;
+    /** The user picked another shape. */
+    onshape: (shape: Shape) => void;
   } = $props();
+
+  const boxes = $derived(scene.boxes);
+
+  const shapes = [
+    ['rings', 'Rings, the first layer innermost'],
+    ['top-down', 'Top-down bands, the first layer on top'],
+    ['left-right', 'Left-right bands, the first layer on the left'],
+  ] as const;
 
   /** A file's diff opens once the file is drawn this much of the screen's width. */
   const FILL = 0.7;
@@ -67,7 +89,11 @@
     rememberTheme(value);
   }
 
-  const nodeTypes: NodeTypes = { folder: FolderView, file: FileView };
+  const nodeTypes: NodeTypes = {
+    region: RegionView,
+    folder: FolderView,
+    file: FileView,
+  };
   const flow = useSvelteFlow();
 
   // Leave room on the left for the sidebar (--sidebar-width plus its margin and a gap) and at the top for the header
@@ -141,7 +167,44 @@
     return () => clearTimeout(timer);
   });
 
-  const nodes = $derived<Node[]>(
+  /** Where a layer's node goes and how large it is. */
+  function bounds(region: Region) {
+    return region.kind === 'ring'
+      ? {
+          x: region.cx - region.outer,
+          y: region.cy - region.outer,
+          width: 2 * region.outer,
+          height: 2 * region.outer,
+        }
+      : {
+          x: region.x,
+          y: region.y,
+          width: region.width,
+          height: region.height,
+        };
+  }
+
+  /** The layers, drawn under the boxes and never in the way of the pointer. */
+  const regionNodes = $derived<Node[]>(
+    scene.regions.map((region) => {
+      const { x, y, width, height } = bounds(region);
+      return {
+        id: `region:${region.id}`,
+        type: 'region',
+        position: { x, y },
+        width,
+        height,
+        data: { region },
+        class: 'region-node',
+        draggable: false,
+        selectable: false,
+        connectable: false,
+        focusable: false,
+      };
+    }),
+  );
+
+  const boxNodes = $derived<Node[]>(
     boxes.map((box) => ({
       id: box.id,
       type: box.kind,
@@ -160,6 +223,31 @@
       connectable: false,
     })),
   );
+
+  const nodes = $derived([...regionNodes, ...boxNodes]);
+
+  /** Everything on the canvas, to fit the view to when the shape changes. */
+  function sceneBounds() {
+    const all = scene.regions.map(bounds);
+    const left = Math.min(...all.map((b) => b.x));
+    const top = Math.min(...all.map((b) => b.y));
+    const right = Math.max(...all.map((b) => b.x + b.width));
+    const bottom = Math.max(...all.map((b) => b.y + b.height));
+    return { x: left, y: top, width: right - left, height: bottom - top };
+  }
+
+  // A new shape moves everything, so the view is fitted to it again. Other changes to the layout leave the view.
+  let fittedShape = untrack(() => shape);
+  $effect(() => {
+    if (shape === fittedShape) {
+      return;
+    }
+    fittedShape = shape;
+    // Fitted once Svelte Flow has the new nodes.
+    requestAnimationFrame(
+      () => void flow.fitBounds(sceneBounds(), { padding: fitPadding }),
+    );
+  });
 
   const files = $derived(
     boxes.filter((box): box is FileBox => box.kind === 'file'),
@@ -288,6 +376,39 @@
         </p>
       {/if}
     </Panel>
+    <Panel position="bottom-right">
+      {#if warning}
+        <p class="warning" role="alert">{warning}</p>
+      {/if}
+      <div class="shapes" role="group" aria-label="Shape of the layers">
+        {#each shapes as [value, name] (value)}
+          <button
+            type="button"
+            aria-pressed={shape === value}
+            aria-label={name}
+            title={name}
+            disabled={!editable}
+            onclick={() => onshape(value)}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              {#if value === 'rings'}
+                <circle cx="12" cy="12" r="3" />
+                <circle cx="12" cy="12" r="6.5" />
+                <circle cx="12" cy="12" r="10" />
+              {:else if value === 'top-down'}
+                <rect x="3" y="3" width="18" height="5" rx="1" />
+                <rect x="3" y="10" width="18" height="5" rx="1" />
+                <rect x="3" y="17" width="18" height="4" rx="1" />
+              {:else}
+                <rect x="3" y="3" width="5" height="18" rx="1" />
+                <rect x="10" y="3" width="5" height="18" rx="1" />
+                <rect x="17" y="3" width="4" height="18" rx="1" />
+              {/if}
+            </svg>
+          </button>
+        {/each}
+      </div>
+    </Panel>
   </SvelteFlow>
 </div>
 
@@ -337,7 +458,13 @@
     outline-offset: 2px;
   }
 
-  .themes {
+  /* Layers never take the pointer, so that dragging on them pans the canvas. */
+  .canvas :global(.svelte-flow__node.region-node) {
+    pointer-events: none;
+  }
+
+  .themes,
+  .shapes {
     display: flex;
     padding: 2px;
     gap: 2px;
@@ -346,7 +473,25 @@
     border-radius: 6px;
   }
 
-  .themes button {
+  .shapes {
+    width: fit-content;
+    margin-left: auto;
+  }
+
+  .warning {
+    max-width: 28rem;
+    margin: 0 0 0.4rem;
+    padding: 0.4rem 0.7rem;
+    font-size: 0.85rem;
+    color: var(--text);
+    white-space: pre-wrap;
+    background: var(--deleted-bg);
+    border: 1px solid var(--deleted-border);
+    border-radius: 6px;
+  }
+
+  .themes button,
+  .shapes button {
     display: grid;
     place-items: center;
     padding: 0 0.35rem;
@@ -357,20 +502,29 @@
     cursor: pointer;
   }
 
-  .themes button:hover {
+  .shapes button:disabled {
+    cursor: default;
+    opacity: 0.5;
+  }
+
+  .themes button:hover,
+  .shapes button:enabled:hover {
     color: var(--text);
   }
 
-  .themes button[aria-pressed='true'] {
+  .themes button[aria-pressed='true'],
+  .shapes button[aria-pressed='true'] {
     color: var(--text);
     background: var(--selected-bg);
   }
 
-  .themes button:focus-visible {
+  .themes button:focus-visible,
+  .shapes button:focus-visible {
     outline: 2px solid var(--selected-border);
   }
 
-  .themes svg {
+  .themes svg,
+  .shapes svg {
     width: 1rem;
     height: 1rem;
     fill: none;

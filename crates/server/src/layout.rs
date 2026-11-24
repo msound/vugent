@@ -167,6 +167,16 @@ impl Layout {
     /// Reads the file's text. Anything that isn't a layout, including a path or name that YAML reads as something
     /// other than text, is an error naming the line.
     pub fn from_yaml(text: &str) -> Result<Self, String> {
+        if let Some(line) = text.lines().position(|line| {
+            ["<<<<<<<", "=======", ">>>>>>>"]
+                .iter()
+                .any(|marker| line.starts_with(marker))
+        }) {
+            return Err(format!(
+                "line {}: the file has merge conflict markers; resolve the conflict",
+                line + 1
+            ));
+        }
         let node = parse(text)?;
         let Some(node) = node else {
             return Err("the file is empty".to_owned());
@@ -726,7 +736,8 @@ layers:
 
         let error = Layout::from_yaml(text).unwrap_err();
 
-        assert!(error.starts_with("line "), "{error}");
+        assert!(error.starts_with("line 4: "), "{error}");
+        assert!(error.contains("merge conflict"), "{error}");
     }
 
     #[test]

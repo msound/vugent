@@ -7,7 +7,7 @@ import {
   type Screen,
 } from './activity';
 import type { Color, FileNode, FolderNode, TreeNode } from './api';
-import type { Box } from './layout';
+import type { Box } from './arrange';
 
 function file(
   path: string,
@@ -30,13 +30,25 @@ function file(
   };
 }
 
-function folder(path: string, children: TreeNode[], color: Color): FolderNode {
+/** A folder whose own files, the ones directly in it, are colored `own`; `color` covers everything inside it. */
+function folder(
+  path: string,
+  children: TreeNode[],
+  color: Color,
+  own: Color = { hue: 'none' },
+): FolderNode {
+  const files = children.filter((child) => child.kind === 'file');
   return {
     kind: 'folder',
     name: path,
     path,
     added: children.reduce((sum, child) => sum + child.added, 0),
     removed: children.reduce((sum, child) => sum + child.removed, 0),
+    own: {
+      added: files.reduce((sum, child) => sum + child.added, 0),
+      removed: files.reduce((sum, child) => sum + child.removed, 0),
+      ...own,
+    },
     children,
     ...color,
   };
@@ -54,6 +66,7 @@ describe('compare', () => {
       folder(
         'src',
         [file('src/a.ts', 1, 0, lightGreen), file('src/b.ts', 0, 0, white)],
+        lightGreen,
         lightGreen,
       ),
       file('README.md', 0, 0, white),
@@ -76,19 +89,37 @@ describe('compare', () => {
             file('src/b.ts', 2, 1, lightOrange),
           ],
           lightOrange,
+          lightOrange,
         ),
         file('README.md', 0, 0, white),
         file('NEW.md', 4, 0, darkGreen),
       ],
       lightOrange,
+      lightGreen,
     );
 
     expect(Object.fromEntries(compare(old, next))).toEqual({
+      'd:.': { effect: 'dust', from: white },
       'd:src': { effect: 'dust', from: lightGreen },
       'f:src/a.ts': { effect: 'glow', from: lightGreen },
       'f:src/b.ts': { effect: 'dust', from: white },
       'f:NEW.md': { effect: 'dust' },
     });
+  });
+
+  it('colors a folder by the files directly in it', () => {
+    const before = folder(
+      '',
+      [folder('a', [folder('a/b', [], white)], white)],
+      white,
+    );
+    const next = folder(
+      '',
+      [folder('a', [folder('a/b', [], lightGreen, lightGreen)], lightGreen)],
+      lightGreen,
+    );
+
+    expect([...compare(before, next).keys()]).toEqual(['d:a/b']);
   });
 
   it('counts a change of shade as a change of color', () => {
@@ -121,6 +152,8 @@ describe('targets', () => {
       header: 20,
       revealZoom: 0,
       openZoom: 1,
+      place: 'unsorted',
+      slot: 0,
     },
     ...['a', 'b'].map((name, n): Box => ({
       kind: 'file',

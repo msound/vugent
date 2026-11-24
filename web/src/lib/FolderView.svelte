@@ -1,7 +1,7 @@
 <script lang="ts">
   import { fromColors } from './activity';
   import type { Shown } from './Canvas.svelte';
-  import type { FolderBox } from './layout';
+  import type { FolderBox } from './arrange';
   import Sparks from './Sparks.svelte';
 
   let { data }: { data: { box: FolderBox; open: boolean; activity?: Shown } } =

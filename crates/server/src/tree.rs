@@ -32,6 +32,9 @@ pub enum Node {
         removed: u64,
         #[serde(flatten)]
         color: Color,
+        /// The files directly in the folder, not in its subfolders, which a box standing in for a package shows
+        /// (ADR 0011).
+        own: Own,
         /// Folders first, then files, each sorted by name.
         children: Vec<Node>,
     },
@@ -42,6 +45,15 @@ pub enum Node {
         #[serde(flatten)]
         color: Color,
     },
+}
+
+/// The lines changed in some files, and the color they give.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+pub struct Own {
+    pub added: u64,
+    pub removed: u64,
+    #[serde(flatten)]
+    pub color: Color,
 }
 
 /// How a box is colored: its hue says what kind of change happened, its shade how much of the box changed.
@@ -154,6 +166,7 @@ impl Node {
             added: 0,
             removed: 0,
             color: Color::default(),
+            own: Own::default(),
             children: Vec::new(),
         }
     }
@@ -230,15 +243,26 @@ fn paint(node: &mut Node) -> Counts {
             added,
             removed,
             color,
+            own,
             children,
             ..
         } => {
             let mut counts = Counts::default();
+            let mut files = Counts::default();
             for child in children {
-                counts += paint(child);
+                let child_counts = paint(child);
+                if matches!(child, Node::File { .. }) {
+                    files += child_counts;
+                }
+                counts += child_counts;
             }
             (*added, *removed) = (counts.added, counts.removed);
             *color = counts.color();
+            *own = Own {
+                added: files.added,
+                removed: files.removed,
+                color: files.color(),
+            };
             counts
         }
     }
@@ -450,5 +474,40 @@ mod tests {
             json!([json["added"], json["removed"], json["hue"], json["shade"]]),
             json!([9, 4, "orange", "light"])
         );
+    }
+
+    #[test]
+    fn own_counts_only_the_files_directly_in_a_folder() {
+        let tree = build(
+            "repo",
+            vec![
+                counted("src/a", Status::Added, 3, 0, 3),
+                counted("src/deep/b", Status::Deleted, 0, 2, 0),
+                counted("only/deep/c", Status::Modified, 1, 0, 2),
+            ],
+        );
+
+        let json = serde_json::to_value(&tree).unwrap();
+        let only = &json["children"][0];
+        let src = &json["children"][1];
+        assert_eq!(
+            src["own"],
+            json!({ "added": 3, "removed": 0, "hue": "green", "shade": "dark" })
+        );
+        assert_eq!(src["hue"], "orange");
+        assert_eq!(
+            only["own"],
+            json!({ "added": 0, "removed": 0, "hue": "none" })
+        );
+        assert_eq!(json["own"]["hue"], "none");
+    }
+
+    #[test]
+    fn boxes_are_the_folders_that_hold_files() {
+        let boxes = boxes(&[entry("a.txt"), entry("src/x/y.rs"), entry("src/x/z.rs")]);
+
+        let mut boxes: Vec<_> = boxes.into_iter().collect();
+        boxes.sort();
+        assert_eq!(boxes, [".", "src/x"]);
     }
 }

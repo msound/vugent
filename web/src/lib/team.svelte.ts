@@ -9,6 +9,8 @@ export class TeamLayout {
   layout = $state<Layout | undefined>();
   /** Why the file can't be read, naming the file. Nothing can be changed meanwhile. */
   error = $state<string | undefined>();
+  /** Whether the file has been read, or failed to be, at least once. */
+  read = $state(false);
   /** Why the last save failed. */
   saveError = $state<string | undefined>();
 
@@ -27,12 +29,14 @@ export class TeamLayout {
     } catch (failure) {
       if (id === this.reads && this.saving === 0) {
         this.error = `Could not load the layout: ${(failure as Error).message}`;
+        this.read = true;
       }
       return;
     }
     if (id === this.reads && this.saving === 0) {
       this.layout = read.layout;
       this.error = read.error;
+      this.read = true;
     }
   });
 

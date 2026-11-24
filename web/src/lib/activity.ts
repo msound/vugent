@@ -1,8 +1,9 @@
 // Which boxes show activity when a review is fetched again (ADR 0008): fairy dust when a box's color changes, a soft
 // glow when only its line counts do.
 
-import type { Color, FolderNode, TreeNode } from './api';
-import type { Box } from './layout';
+import type { Color, Counted, FolderNode, TreeNode } from './api';
+import { pathOf } from './layout';
+import type { Box } from './arrange';
 
 /** `dust` when the hue or shade changed, or the box is new; `glow` when only the line counts changed. */
 export type Effect = 'dust' | 'glow';
@@ -22,19 +23,24 @@ export interface Screen {
   height: number;
 }
 
-/** The box id of a tree node, as the layout names it. */
+/** The box id of a tree node, as `arrange` names it. */
 function idOf(node: TreeNode): string {
-  return `${node.kind === 'folder' ? 'd' : 'f'}:${node.path}`;
+  return node.kind === 'folder' ? `d:${pathOf(node)}` : `f:${node.path}`;
 }
 
-/** Every folder and file under `root`, not including `root` itself, by box id. */
-function index(root: FolderNode): Map<string, TreeNode> {
-  const nodes = new Map<string, TreeNode>();
+/**
+ * What each box shows, by box id: a file's own counts, and a folder's files directly in it, since a folder's box
+ * stands in for a package (ADR 0011). `root` is included.
+ */
+function index(root: FolderNode): Map<string, Counted> {
+  const nodes = new Map<string, Counted>();
   const visit = (folder: FolderNode) => {
+    nodes.set(idOf(folder), folder.own);
     for (const child of folder.children) {
-      nodes.set(idOf(child), child);
       if (child.kind === 'folder') {
         visit(child);
+      } else {
+        nodes.set(idOf(child), child);
       }
     }
   };
@@ -59,7 +65,7 @@ export function compare(
     const was = before.get(id);
     if (!was) {
       // A new folder is shown by the new files in it.
-      if (node.kind === 'file') {
+      if (id.startsWith('f:')) {
         changed.set(id, { effect: 'dust' });
       }
     } else if (!sameColor(was, node)) {

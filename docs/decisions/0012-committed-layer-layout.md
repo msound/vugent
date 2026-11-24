@@ -111,7 +111,18 @@ layers:
 ### Positions
 
 * Nothing in the file is a pixel. Where a box appears is computed from its layer, its place in the list, and the
-  sizes of the boxes before it. How boxes flow along a ring or band is left to the layers story (#44).
+  sizes of the boxes before it.
+* Rings are true circles, the first layer innermost. Boxes go clockwise from twelve o'clock along tracks, circles
+  inside the ring as wide as their widest box, with the space left over shared evenly between the boxes. A track
+  takes boxes until the next one would not fit around it, and the rest go on the next track out. The first layer
+  starts with its first box in the middle. Circles were chosen over rectangular frames because they look like the
+  hexagonal and onion diagrams the shape stands for, at the cost of some empty space.
+* Bands are as long as the widest box, or as a square of all the boxes in the layers, rounded up to one of a few
+  fixed lengths so that a box that grows a little doesn't wrap the boxes before it. In top-down bands boxes go left
+  to right and wrap into another row; in left-right bands they go top to bottom and wrap into another column.
+* Unsorted sits to the right of rings and top-down bands, and below left-right bands.
+* elkjs, in its Web Worker, still packs the files inside each box (ADR 0001); placing the boxes in layers is
+  vugent's own code.
 * Dragging a top-level box drops it into a slot: before, between or after the boxes of a layer, or into Unsorted.
   While dragging, a marker shows the slot. A drop that leaves the box's layer and order as they were writes
   nothing.

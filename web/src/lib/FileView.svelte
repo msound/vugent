@@ -1,6 +1,6 @@
 <script lang="ts">
   import { fromColors } from './activity';
-  import type { FileBox } from './layout';
+  import type { FileBox } from './arrange';
   import Sparks from './Sparks.svelte';
   import type { Shown } from './Canvas.svelte';
 

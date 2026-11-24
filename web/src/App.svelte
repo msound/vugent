@@ -8,6 +8,7 @@
     type FileNode,
     type FolderNode,
     type Rev,
+    type Shape,
   } from './lib/api';
   import Canvas from './lib/Canvas.svelte';
   import DetailPage from './lib/DetailPage.svelte';
@@ -16,7 +17,8 @@
   import Sidebar from './lib/Sidebar.svelte';
   import { listen } from './lib/events';
   import { compare, type Activity } from './lib/activity';
-  import { layout, type Box } from './lib/layout';
+  import { arrange } from './lib/arrange';
+  import { measure, type Package } from './lib/layout';
   import {
     affects,
     findFile,
@@ -50,7 +52,8 @@
     | {
         rev: Rev;
         tree: FolderNode;
-        boxes: Box[];
+        /** The top-level boxes, measured; where they go depends on the team's layout. */
+        packages: Package[];
         summary: Summary;
         /** What changed since the review was last fetched, when it was fetched again. */
         activity?: { nonce: number; changed: Map<string, Activity> };
@@ -125,7 +128,7 @@
   async function load(current: Rev): Promise<FolderNode | undefined> {
     const id = ++loads;
     const tree = await fetchTree(current);
-    const boxes = await layout(tree);
+    const packages = await measure(tree);
     if (id !== loads || rev !== current) {
       return undefined;
     }
@@ -137,7 +140,7 @@
     view = {
       rev: current,
       tree,
-      boxes,
+      packages,
       summary: summarize(tree),
       activity,
     };
@@ -207,6 +210,19 @@
   });
 
   const selectedRow = $derived(rows?.find((row) => row.rev === rev));
+
+  /** The boxes in the team's layers, or all in Unsorted while `.vugent.yaml` can't be read (ADR 0012). */
+  const scene = $derived(
+    view
+      ? arrange(view.packages, team.error ? undefined : team.layout)
+      : undefined,
+  );
+
+  function changeShape(shape: Shape) {
+    if (team.layout && team.layout.shape !== shape) {
+      void team.save({ ...team.layout, shape });
+    }
+  }
 
   /** The summary of the selected review, once it has loaded. */
   const summary = $derived(view?.rev === rev ? view?.summary : undefined);
@@ -288,13 +304,19 @@
 {:else if error}
   <p class="message error">Could not load the changes: {error}</p>
 {:else if view}
-  {#if view.boxes.length === 0}
+  {#if view.packages.length === 0}
     <p class="message">There are no files to review in {view.tree.name}.</p>
-  {:else}
+  {:else if scene && team.read}
     {#key view.rev}
       <SvelteFlowProvider>
         <Canvas
-          boxes={view.boxes}
+          {scene}
+          shape={team.layout?.shape ?? 'rings'}
+          editable={team.editable}
+          warning={team.error
+            ? `${team.error}\nEvery box is shown in Unsorted until the file is fixed.`
+            : team.saveError}
+          onshape={changeShape}
           activity={view.activity}
           {polling}
           onopenfile={open}

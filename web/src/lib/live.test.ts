@@ -88,6 +88,7 @@ describe('findFile', () => {
     path,
     added: 0,
     removed: 0,
+    own: { added: 0, removed: 0, hue: 'none' },
     hue: 'none',
     children,
   });

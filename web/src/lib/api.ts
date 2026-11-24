@@ -14,6 +14,12 @@ export interface Color {
   shade?: Shade;
 }
 
+/** Lines changed in some files, and the color they give. */
+export interface Counted extends Color {
+  added: number;
+  removed: number;
+}
+
 export interface FolderNode extends Color {
   kind: 'folder';
   name: string;
@@ -23,6 +29,8 @@ export interface FolderNode extends Color {
   added: number;
   /** Lines removed in every file inside the folder. */
   removed: number;
+  /** The files directly in the folder, which its box shows when the folder stands in for a package (ADR 0011). */
+  own: Counted;
   children: TreeNode[];
 }
 

@@ -22,6 +22,11 @@
   --unchanged-bg: light-dark(#ffffff, #151b23);
   --unchanged-border: light-dark(#d1d9e0, #3d444d);
 
+  /* Layers on the canvas (ADR 0011): neighbouring layers alternate their fill. */
+  --layer-fill: light-dark(#eaeef2, #0d1117);
+  --layer-fill-odd: light-dark(#f0f3f6, #080b0f);
+  --layer-border: light-dark(#d1d9e0, #262c34);
+
   /*
    * Canvas boxes, from ADR 0004: the border carries the hue, the fill carries the shade (light, medium, dark).
    * Text keeps a contrast of at least 4.5:1 on every fill. In the dark theme, dark means the strongest fill, not the

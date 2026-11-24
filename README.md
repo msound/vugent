@@ -23,6 +23,34 @@ build fail instead.
 The UI follows your system's light or dark setting. The sun and moon buttons next to the vugent title in the
 bottom-left corner force the light or dark theme, and the button between them follows the system again.
 
+## Layers
+
+The canvas shows the reviewed folder as boxes in layers. Every folder that holds files is a box of its own, labeled
+with its path, such as `internal/store`, holding those files. The team decides which box goes in which layer, in a
+`.vugent.yaml` at the root of the reviewed folder that is committed and changed through pull requests like any other
+file:
+
+```yaml
+version: 1
+shape: rings
+layers:
+  - name: "Model"
+    role: model
+    boxes:
+      - "internal/domain"
+  - name: "Storage"
+    role: storage
+    boxes:
+      - "internal/store"
+      - "internal/store/sql"
+```
+
+Boxes that aren't listed in a layer are shown in Unsorted, next to the layers. The buttons in the bottom-right corner
+draw the layers as rings, the first layer innermost, or as top-down or left-right bands, and save the choice in
+`.vugent.yaml`. Without the file, vugent shows four empty layers, Model, Business, Storage and Entry, and doesn't create
+the file until you change something. vugent always writes the file the same way, so a change shows up in a diff as
+lines moved; `git checkout .vugent.yaml` undoes it.
+
 ## Running on a remote server
 
 When vugent runs on a server you reach over SSH, the safest way to open it is to forward its port, so that vugent
