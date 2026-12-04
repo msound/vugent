@@ -63,10 +63,10 @@ The decision in detail:
 | Frontend | Vite + Svelte 5 + TypeScript. Built in CI, embedded into the binary with rust-embed. Built assets are not committed. In development, the Vite dev server proxies `/api` to the Rust server. |
 | Block diagram | ~~Cytoscape.js (canvas rendering, compound nodes, scales to large graphs)~~ Svelte Flow, superseded by [ADR 0003](0003-semantic-zoom-canvas.md), with elkjs layout running in a Web Worker. Layout happens in the browser; the server sends graph data only. |
 | Diffs and highlighting | Diffs computed server-side via git. Syntax highlighting server-side with tree-sitter-highlight, ~~emitting HTML with CSS classes~~ sending lines as pieces of text and class, superseded by [ADR 0010](0010-diff-view.md); themes (light/dark) are handled in CSS. Languages without highlight queries fall back to plain text. |
-| Source analysis | tree-sitter grammars and queries. Analyzers are given file bytes at a revision through host functions and never read the working tree directly, which makes analysis of arbitrary revisions the default. |
-| Language extensibility | WASM component plugins hosted with wasmtime, defined by a WIT interface. First-party analyzers (Go first) are built against the same interface. In v1 plugins are data-only: they return modules, edges and metadata, and the core renders all UI. Details are deferred to the plugin architecture ADR (#8). |
+| Source analysis | ~~tree-sitter grammars and queries. Analyzers are given file bytes at a revision through host functions and never read the working tree directly, which makes analysis of arbitrary revisions the default.~~ Graph commands from language packs, run on a snapshot of each revision's files, superseded by [ADR 0013](0013-language-packs.md). |
+| Language extensibility | ~~WASM component plugins hosted with wasmtime, defined by a WIT interface. First-party analyzers (Go first) are built against the same interface. In v1 plugins are data-only: they return modules, edges and metadata, and the core renders all UI. Details are deferred to the plugin architecture ADR (#8).~~ Language packs, manifests that point at tools the user has installed, superseded by [ADR 0013](0013-language-packs.md). |
 | Git access | The `git` CLI: `cat-file --batch` for reading blobs at a revision, `diff --numstat -M` for changed files and line counts, `merge-base` and `rev-parse` for revision resolution. gix may be adopted later for in-process object reads. |
-| External requirements | `git` on `PATH`. Nothing else. |
+| External requirements | `git` on `PATH`. ~~Nothing else.~~ Language packs use the user's own tools when they are installed, and fall back to folders when not ([ADR 0013](0013-language-packs.md)). |
 
 ### Consequences
 
